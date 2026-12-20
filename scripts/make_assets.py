@@ -48,5 +48,6 @@ def make_placeholder(dest: Path) -> None:
 
 if __name__ == "__main__":
     ASSETS.mkdir(parents=True, exist_ok=True)
+    (ASSETS / "images").mkdir(parents=True, exist_ok=True)
     make_app_icon(ASSETS / "app.ico")
     make_placeholder(ASSETS / "images" / "placeholder.png")
