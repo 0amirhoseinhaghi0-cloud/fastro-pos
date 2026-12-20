@@ -1,0 +1,216 @@
+"""Receipt image renderer: 80 mm, RTL, fully offline.
+
+Strategy (per project spec): never send raw Persian text to ESC/POS.
+Instead render the whole receipt as a bitmap at 2x resolution with the
+bundled Vazirmatn font (shaped by HarfBuzz/Raqm, falling back to
+arabic_reshaper+bidi), then downscale to 576 dots (80 mm @ 203 dpi) and
+convert to 1-bit. This guarantees connected letters, correct RTL order and
+stable alignment on the RP80250US.
+"""
+from __future__ import annotations
+
+import math
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
+
+from ..config import constants as c
+from ..utils.formatting import format_count, format_money
+from .fonts import load_font
+from .receipt_data import ReceiptData
+from .shaping import draw_text, measure
+
+_INK = (25, 25, 25)
+_GRAY = (90, 90, 90)
+
+
+class ReceiptRenderer:
+    RENDER_WIDTH = c.PRINT_WIDTH_DOTS * 2  # 1152 px, downscaled to 576 dots
+    MARGIN = 32
+    # (body, bold-item, title) font sizes at 2x, per user-selected scale
+    FONT_SIZES = {
+        "small": (38, 42, 54),
+        "normal": (44, 48, 62),
+        "large": (50, 54, 70),
+    }
+    # RTL column geometry (at 2x): name | تعداد × فی | جمع (leftmost)
+    TOTAL_COL_WIDTH = 200
+    QTY_COL_WIDTH = 215
+    COL_GAP = 24
+    NAME_MIN_WIDTH = 320  # the name column never shrinks below this
+    # amount cells shrink through this ladder when prices are extreme
+    AMOUNT_SCALES = (1.0, 0.85, 0.7, 0.6, 0.5)
+
+    def __init__(self, fonts_dir: Path, font_scale: str = "normal", font_family: str = "Vazirmatn") -> None:
+        self.fonts_dir = Path(fonts_dir)
+        self._family = font_family
+        sizes = self.FONT_SIZES.get(font_scale, self.FONT_SIZES["normal"])
+        self._f_title = load_font(self.fonts_dir, sizes[2], bold=True, family=font_family)
+        self._f_body = load_font(self.fonts_dir, sizes[1], family=font_family)
+        self._f_body_b = load_font(self.fonts_dir, sizes[1], bold=True, family=font_family)
+        self._f_small = load_font(self.fonts_dir, sizes[0], family=font_family)
+        self._line_gap = 12
+        # computed per receipt in render(): dynamic column widths + the
+        # scale actually used for the amount cells (1.0 in the common case)
+        self._qty_col_width = self.QTY_COL_WIDTH
+        self._total_col_width = self.TOTAL_COL_WIDTH
+        self._amount_scale = 1.0
+
+    # -- geometry helpers ---------------------------------------------------------
+
+    @property
+    def _name_right(self) -> int:
+        return self.RENDER_WIDTH - self.MARGIN
+
+    @property
+    def _qty_right(self) -> int:
+        return self.MARGIN + self._total_col_width + self.COL_GAP + self._qty_col_width
+
+    @property
+    def _total_right(self) -> int:
+        return self.MARGIN + self._total_col_width
+
+    @property
+    def _name_width(self) -> int:
+        """Name column: from the qty column's left edge to the right margin."""
+        return self._name_right - (self._qty_right - self.COL_GAP)
+
+    def _fit_columns(self, data: ReceiptData) -> tuple[ImageFont.FreeTypeFont, ImageFont.FreeTypeFont]:
+        """Pick amount-cell fonts/columns so money text never collides.
+
+        Extreme prices (e.g. ۹۸,۵۰۰,۰۰۰ at the large scale) are wider than
+        the fixed columns; shrink the amount font until qty+total columns
+        fit while the name column keeps its minimum width.
+        """
+        qty_texts = [f"{format_count(i.quantity)} × {format_money(i.unit_price)}" for i in data.items]
+        qty_texts.append("تعداد × فی")
+        total_texts = [format_money(i.line_total) for i in data.items]
+        total_texts.append(format_money(data.total_amount))
+
+        available = self._name_right - self.MARGIN - 2 * self.COL_GAP - self.NAME_MIN_WIDTH
+        for scale in self.AMOUNT_SCALES:
+            size = max(20, int(self._f_body.size * scale))
+            f_qty = self._f_body if scale == 1.0 else load_font(self.fonts_dir, size, family=self._family)
+            f_total = self._f_body_b if scale == 1.0 else load_font(self.fonts_dir, size, bold=True, family=self._family)
+            qty_w = max(measure(f_qty, t) for t in qty_texts)
+            total_w = max(measure(f_total, t) for t in total_texts)
+            if qty_w + total_w <= available or scale == self.AMOUNT_SCALES[-1]:
+                self._qty_col_width = max(self.QTY_COL_WIDTH, math.ceil(qty_w) + 12)
+                self._total_col_width = max(self.TOTAL_COL_WIDTH, math.ceil(total_w) + 12)
+                self._amount_scale = scale
+                self._f_qty = f_qty
+                self._f_total = f_total
+                return f_qty, f_total
+        raise AssertionError("unreachable")
+
+    # -- low-level draw helpers ------------------------------------------------------
+
+    def _dashed(self, draw: ImageDraw.ImageDraw, y: int) -> int:
+        x = self.MARGIN
+        end = self.RENDER_WIDTH - self.MARGIN
+        while x < end:
+            x2 = min(x + 9, end)
+            draw.line([(x, y), (x2, y)], fill=_GRAY, width=3)
+            x += 16
+        return y + 12
+
+    def _wrap(self, text: str, font: ImageFont.FreeTypeFont, max_width: int) -> list[str]:
+        words = (text or "").split()
+        if not words:
+            return [""]
+        lines: list[str] = []
+        current = ""
+        for word in words:
+            trial = f"{current} {word}".strip()
+            if measure(font, trial) <= max_width:
+                current = trial
+                continue
+            if current:
+                lines.append(current)
+            if measure(font, word) > max_width:
+                chunk = ""
+                for char in word:
+                    if measure(font, chunk + char) <= max_width:
+                        chunk += char
+                    else:
+                        lines.append(chunk)
+                        chunk = char
+                current = chunk
+            else:
+                current = word
+        if current:
+            lines.append(current)
+        return lines
+
+    # -- main entry --------------------------------------------------------------------
+
+    def render(self, data: ReceiptData) -> Image.Image:
+        width = self.RENDER_WIDTH
+        margin = self.MARGIN
+        img = Image.new("RGB", (width, 6000), "white")
+        draw = ImageDraw.Draw(img)
+        y = 30
+
+        # 1) header — restaurant name only (no logo/phone/branch per spec)
+        draw_text(draw, (width // 2, y), data.restaurant_name, self._f_title, _INK, "ma")
+        y += self._f_title.size + 16
+        y = self._dashed(draw, y)
+
+        # 2) order info: number / jalali date / time (label right, value left)
+        for label, value in (
+            ("شماره سفارش:", data.order_number),
+            ("تاریخ:", data.date_display),
+            ("ساعت:", data.time_display),
+        ):
+            draw_text(draw, (width - margin, y), label, self._f_body, _INK, "ra")
+            draw_text(draw, (margin, y), value, self._f_body_b, _INK, "la")
+            y += self._f_body.size + 6
+        y = self._dashed(draw, y)
+
+        # 3) table header: کالا (right) | تعداد × فی (middle) | جمع (left)
+        # columns are fitted first so extreme prices never collide
+        f_qty, f_total = self._fit_columns(data)
+        draw_text(draw, (width - margin, y), "کالا", self._f_body_b, _INK, "ra")
+        draw_text(draw, (self._qty_right, y), "تعداد × فی", f_qty, _INK, "ra")
+        draw_text(draw, (self._total_right, y), "جمع", f_total, _INK, "ra")
+        y += self._f_body.size + 8
+        y = self._dashed(draw, y)
+
+        # 4) item rows (long names wrap inside the name column)
+        line_h = self._f_body.size + 8
+        for item in data.items:
+            lines = self._wrap(item.name, self._f_body, self._name_width)
+            row_height = len(lines) * line_h
+            for index, line in enumerate(lines):
+                draw_text(draw, (width - margin, y + index * line_h), line, self._f_body, _INK, "ra")
+            draw_text(
+                draw,
+                (self._qty_right, y),
+                f"{format_count(item.quantity)} × {format_money(item.unit_price)}",
+                f_qty, _INK, "ra",
+            )
+            draw_text(draw, (self._total_right, y), format_money(item.line_total), f_total, _INK, "ra")
+            y += row_height + 6
+        y = self._dashed(draw, y)
+
+        # 5) totals
+        draw_text(draw, (width - margin, y), "تعداد اقلام:", self._f_body, _INK, "ra")
+        draw_text(draw, (self._qty_right, y), format_count(data.items_count), f_total, _INK, "la")
+        y += self._f_body.size + 10
+        y = self._dashed(draw, y)
+        draw_text(draw, (width - margin, y), "مبلغ نهایی:", self._f_body_b, _INK, "ra")
+        draw_text(draw, (margin, y), f"{format_money(data.total_amount)} ریال", f_total, _INK, "la")
+        y += f_total.size + 18
+
+        # 6) footer message
+        if data.footer_message:
+            draw_text(draw, (width // 2, y), data.footer_message, self._f_small, _GRAY, "ma")
+            y += self._f_small.size + 12
+
+        y += 70  # bottom feed before the cut
+
+        # 7) crop → downscale to printer width → 1-bit
+        canvas = img.crop((0, 0, width, y))
+        dots_height = max(1, round(canvas.height / 2))
+        canvas = canvas.resize((c.PRINT_WIDTH_DOTS, dots_height), Image.LANCZOS)
+        return canvas.convert("1")
