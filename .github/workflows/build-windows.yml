@@ -1,0 +1,72 @@
+# ==================================================================
+#  FastRO POS - automated Windows build (EXE + Installer)
+#
+#  این گردش‌کار فقط «خط ساخت» است و هیچ قابلیتی به برنامه اضافه
+#  نمی‌کند. روی هر مخزن GitHub کافی است سورس را push کنید:
+#    1) کل مجموعه تست‌ها باید سبز شود (وگرنه بیلد متوقف می‌شود)
+#    2) خروجی dist/FastROPOS/FastROPOS.exe با PyInstaller ساخته می‌شود
+#    3) نصب‌کننده FastROPOS-Setup-1.0.0.exe با Inno Setup 6 ساخته می‌شود
+#    4) هر دو به‌صورت Artifact قابل دانلود می‌شوند (Actions → Build → Artifacts)
+#
+#  نیازی به نصب Python یا Inno Setup روی سیستم خودتان نیست.
+#  فایل‌های باینری assets (آیکون و placeholder) با scripts/make_assets.py
+#  بازتولید و فونت‌های Vazirmatn از مخزن رسمی آن دانلود می‌شوند؛
+#  نسخه رسمی بایت‌به‌بایت با فایل‌های موجود در سورس یکسان است.
+# ==================================================================
+name: Build Windows EXE + Installer
+
+on:
+  workflow_dispatch:      # اجرای دستی از تب Actions
+  push:
+    branches: [main]
+    tags: ['v*']
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Run the automated test suite
+        run: python -m pytest tests/ -q
+
+      - name: Regenerate bundled binary assets (icon + placeholder)
+        run: python scripts/make_assets.py
+
+      - name: Download bundled Vazirmatn fonts from official repo
+        shell: pwsh
+        run: |
+          $base = "https://raw.githubusercontent.com/rastikerdar/vazirmatn/master/fonts/ttf"
+          $dest = "fastro_pos/assets/fonts"
+          foreach ($w in @("Regular", "Medium", "Bold")) {
+            Invoke-WebRequest -Uri "$base/Vazirmatn-$w.ttf" -OutFile "$dest/Vazirmatn-$w.ttf"
+          }
+          Get-ChildItem $dest | Select-Object Name, Length
+
+      - name: Build EXE with PyInstaller
+        run: pyinstaller packaging/fastro_pos.spec --noconfirm --distpath dist --workpath build
+
+      - name: Compile Windows installer with Inno Setup 6
+        shell: cmd
+        run: '"C:\Program Files (x86)\Inno Setup 6\ISCC.exe" packaging\installer.iss'
+
+      - name: Upload portable EXE folder (artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: FastROPOS-portable-1.0.0
+          path: dist/FastROPOS/
+
+      - name: Upload installer EXE (artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: FastROPOS-Setup-1.0.0
+          path: packaging/Output/FastROPOS-Setup-*.exe
