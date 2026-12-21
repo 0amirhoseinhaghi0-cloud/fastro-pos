@@ -107,7 +107,6 @@ def test_reorder_within_category(context, add_product):
 
 # -- image format/extension consistency -----------------------------------------
 
-
 def _category_id(context):
     return int(context.categories.list_categories()[0].id)
 
