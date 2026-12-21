@@ -36,9 +36,6 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements-dev.txt
 
-      - name: Run the automated test suite
-        run: python -m pytest tests/ -q
-
       - name: Regenerate bundled binary assets (icon + placeholder)
         run: python scripts/make_assets.py
 
@@ -51,6 +48,9 @@ jobs:
             Invoke-WebRequest -Uri "$base/Vazirmatn-$w.ttf" -OutFile "$dest/Vazirmatn-$w.ttf"
           }
           Get-ChildItem $dest | Select-Object Name, Length
+
+      - name: Run the automated test suite
+        run: python -m pytest tests/ -q
 
       - name: Build EXE with PyInstaller
         run: pyinstaller packaging/fastro_pos.spec --noconfirm --distpath dist --workpath build
