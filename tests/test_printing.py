@@ -85,7 +85,7 @@ def test_render_works_on_fallback_engine(monkeypatch):
 def test_long_product_name_wraps_without_overflow():
     renderer = ReceiptRenderer(FONTS_DIR, "normal")
     short = renderer.render(_sample_data())
-    long_name = "ساندویچ ویژه مخصوص دو لایه با پنیر چedar و قارچ و سس مخصوص خانه"
+    long_name = "ساندویچ ویژه مخصوص دو لایه با پنیر چدار و قارچ و سس مخصوص خانه"
     long_render = renderer.render(_sample_data(long_name))
     assert long_render.size[0] == c.PRINT_WIDTH_DOTS
     assert long_render.size[1] > short.size[1]  # wraps to extra rows
@@ -207,7 +207,7 @@ def test_extreme_prices_do_not_collide():
         date_display="۱۴۰۴/۱۰/۲۹",
         time_display="۲۳:۵۹",
         items=[
-            ReceiptItem(name="ساندویچ ویژه مخصوص دو لایه با پنیر چedar قارچ و سس مخصوص خانه",
+            ReceiptItem(name="ساندویچ ویژه مخصوص دو لایه با پنیر چدار قارچ و سس مخصوص خانه",
                         quantity=3, unit_price=98_500_000, line_total=295_500_000),
             ReceiptItem(name="چیزبرگر دوبل پنیر اضافه", quantity=12, unit_price=1_250_000, line_total=15_000_000),
         ],

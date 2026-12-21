@@ -125,7 +125,7 @@ def main() -> int:
         print("saved: 08-receipt-sample.png")
 
         # stress receipt: long names, huge prices, many items, large font
-        long_name = "ساندویچ ویژه مخصوص دو لایه با پنیر چedar قارچ و سس مخصوص خانه"
+        long_name = "ساندویچ ویژه مخصوص دو لایه با پنیر چدار قارچ و سس مخصوص خانه"
         stress_items = [
             ReceiptItem(name=long_name, quantity=3, unit_price=98_500_000, line_total=295_500_000),
             ReceiptItem(name="چیزبرگر دوبل پنیر اضافه", quantity=12, unit_price=1_250_000, line_total=15_000_000),
