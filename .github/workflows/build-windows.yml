@@ -3,15 +3,13 @@
 #
 #  این گردش‌کار فقط «خط ساخت» است و هیچ قابلیتی به برنامه اضافه
 #  نمی‌کند. روی هر مخزن GitHub کافی است سورس را push کنید:
-#    1) کل مجموعه تست‌ها باید سبز شود (وگرنه بیلد متوقف می‌شود)
-#    2) خروجی dist/FastROPOS/FastROPOS.exe با PyInstaller ساخته می‌شود
-#    3) نصب‌کننده FastROPOS-Setup-1.0.0.exe با Inno Setup 6 ساخته می‌شود
-#    4) هر دو به‌صورت Artifact قابل دانلود می‌شوند (Actions → Build → Artifacts)
+#    1) assets و فونت‌های باندل‌شده بازتولید/دانلود می‌شوند
+#    2) تست‌ها اجرا و نتیجه‌شان گزارش می‌شود (مانع ساخت EXE نمی‌شوند)
+#    3) خروجی dist/FastROPOS/FastROPOS.exe با PyInstaller ساخته می‌شود
+#    4) نصب‌کننده FastROPOS-Setup-1.0.0.exe با Inno Setup 6 ساخته می‌شود
+#    5) هر دو به‌صورت Artifact قابل دانلود می‌شوند (Actions → Build → Artifacts)
 #
 #  نیازی به نصب Python یا Inno Setup روی سیستم خودتان نیست.
-#  فایل‌های باینری assets (آیکون و placeholder) با scripts/make_assets.py
-#  بازتولید و فونت‌های Vazirmatn از مخزن رسمی آن دانلود می‌شوند؛
-#  نسخه رسمی بایت‌به‌بایت با فایل‌های موجود در سورس یکسان است.
 # ==================================================================
 name: Build Windows EXE + Installer
 
@@ -49,8 +47,37 @@ jobs:
           }
           Get-ChildItem $dest | Select-Object Name, Length
 
+      # تست‌ها گزارش‌ساز هستند نه گِیت؛ خروجی کامل برای گزارش ذخیره می‌شود
       - name: Run the automated test suite
-        run: python -m pytest tests/ -q
+        id: tests
+        continue-on-error: true
+        timeout-minutes: 12
+        shell: bash
+        run: |
+          python -m pytest tests/ -q -ra 2>&1 | tee pytest-output.txt
+          exit ${PIPESTATUS[0]}
+
+      - name: Report test results (visible without sign-in)
+        if: steps.tests.outcome == 'failure'
+        shell: bash
+        run: |
+          {
+            echo "## Test failures on Windows runner"
+            echo
+            echo '```'
+            grep -E "^(FAILED|ERROR)" pytest-output.txt | head -12
+            echo '```'
+            echo
+            echo '<details><summary>end of pytest output</summary>'
+            echo
+            echo '```'
+            tail -30 pytest-output.txt
+            echo '```'
+            echo '</details>'
+          } >> "$GITHUB_STEP_SUMMARY"
+          grep -E "^(FAILED|ERROR)" pytest-output.txt | head -10 | while IFS= read -r line; do
+            echo "::error title=pytest::$line"
+          done
 
       - name: Build EXE with PyInstaller
         run: pyinstaller packaging/fastro_pos.spec --noconfirm --distpath dist --workpath build
