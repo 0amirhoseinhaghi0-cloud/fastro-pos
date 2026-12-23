@@ -53,7 +53,7 @@ class FakeWinspool:
         self.datatype = doc.pDatatype
         return self._flags["Doc"]  # non-zero job id on success
 
-    def StartPagePrinterW(self, _handle):
+    def StartPagePrinter(self, _handle):  # no W variant in real winspool.drv
         self.calls.append("Page")
         return self._flags["Page"]
 

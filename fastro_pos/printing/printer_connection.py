@@ -73,8 +73,13 @@ if sys.platform == "win32":
     _winspool.StartDocPrinterW.argtypes = (_HANDLE, _DWORD, ctypes.POINTER(DOC_INFO_1W))
     _winspool.StartDocPrinterW.restype = _DWORD  # job id — 0 means failure
 
-    _winspool.StartPagePrinterW.argtypes = (_HANDLE,)
-    _winspool.StartPagePrinterW.restype = _BOOL
+    # NOTE: functions that take no strings (StartPagePrinter, EndPagePrinter,
+    # WritePrinter, EndDocPrinter, ClosePrinter) have NO W/A variants in
+    # winspool.drv — binding them with a W suffix raises AttributeError at
+    # import time. Only string-taking functions (OpenPrinter, StartDocPrinter,
+    # EnumPrinters, ...) have real W exports.
+    _winspool.StartPagePrinter.argtypes = (_HANDLE,)
+    _winspool.StartPagePrinter.restype = _BOOL
 
     _winspool.WritePrinter.argtypes = (_HANDLE, ctypes.c_void_p, _DWORD, ctypes.POINTER(_DWORD))
     _winspool.WritePrinter.restype = _BOOL
@@ -150,7 +155,7 @@ class WindowsSpoolerConnection:
                     f"شروع کار چاپ در ویندوز ناموفق بود (کد خطای ویندوز {_get_last_error()})."
                 )
             doc_started = True
-            if not winspool.StartPagePrinterW(handle):
+            if not winspool.StartPagePrinter(handle):
                 raise PrinterError(
                     f"آماده‌سازی صفحه چاپ ناموفق بود (کد خطای ویندوز {_get_last_error()})."
                 )

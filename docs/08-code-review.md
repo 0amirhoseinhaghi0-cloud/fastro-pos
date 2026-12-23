@@ -10,7 +10,7 @@
 **مشکل قبلی:** بدون `argtypes`/`restype` صریح (خطر رفتار وابسته به معماری روی ویندوز ۶۴-بیتی)، و مسیرهای شکست میانی منابع را به‌طور کامل آزاد نمی‌کردند (مثلاً اگر `StartPagePrinter` شکست می‌خورد، `EndDocPrinter` هرگز صدا نمی‌شد).
 
 **اصلاح:**
-- پروتوتایپ کامل همه توابع winspool (`OpenPrinterW`، `StartDocPrinterW`، `StartPagePrinterW`، `WritePrinter`، `EndPagePrinter`، `EndDocPrinter`، `ClosePrinter`، `EnumPrintersW`) با `HANDLE = c_void_p` (سایز پوینتر، امن روی x64)، `BOOL = c_int`، `DWORD = c_ulong`.
+- پروتوتایپ کامل همه توابع winspool (`OpenPrinterW`، `StartDocPrinterW`، `StartPagePrinter`، `WritePrinter`، `EndPagePrinter`، `EndDocPrinter`، `ClosePrinter`، `EnumPrintersW`) با `HANDLE = c_void_p` (سایز پوینتر، امن روی x64)، `BOOL = c_int`، `DWORD = c_ulong`. توجه: توابعی که رشته نمی‌گیرند (`StartPagePrinter`، `EndPagePrinter`، `WritePrinter`، `EndDocPrinter`، `ClosePrinter`) در winspool.drv واریانت W/A ندارند و باید بدون پسوند بایند شوند.
 - نتیجه **همه** فراخوانی‌ها بررسی می‌شود؛ کد خطای ویندوز (`GetLastError`) در پیام فارسی هر خطا می‌آید.
 - آزادسازی منابع در بلوک `finally` با ترتیب الزامی و پرچم‌های «شروع‌شده»: `EndPagePrinter → EndDocPrinter → ClosePrinter` — فقط چیزی که واقعاً شروع شده پایان داده می‌شود؛ شکست توابع پایان نیز لاگ می‌شود ولی هرگز خطای اصلی را پنهان یا موفقیت جعلی اعلام نمی‌کند.
 - نوشتن ناقص (`written != len(data)`) صریحاً خطاست با ذکر تعداد بایت.
