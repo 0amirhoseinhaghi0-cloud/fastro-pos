@@ -32,7 +32,8 @@ class CategoryRepository:
         rows = self._db.query_all(
             """
             SELECT c.*, (
-                SELECT COUNT(*) FROM products p WHERE p.category_id = c.id
+                SELECT COUNT(*) FROM products p
+                WHERE p.category_id = c.id AND p.is_deleted = 0
             ) AS product_count
             FROM categories c
             ORDER BY c.sort_order, c.id
