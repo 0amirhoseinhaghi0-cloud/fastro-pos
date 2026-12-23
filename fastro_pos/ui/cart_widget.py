@@ -120,10 +120,12 @@ class CartWidget(QFrame):
         layout.addLayout(info)
 
         minus = QPushButton("−")
+        minus.setObjectName("StepBtn")
         minus.setFixedWidth(34)
         minus.clicked.connect(lambda _=False, pid=product.id: self.quantity_changed.emit(pid, -1))
         layout.addWidget(minus)
         plus = QPushButton("+")
+        plus.setObjectName("StepBtn")
         plus.setFixedWidth(34)
         plus.clicked.connect(lambda _=False, pid=product.id: self.quantity_changed.emit(pid, +1))
         layout.addWidget(plus)

@@ -22,10 +22,10 @@ DANGER = "#D64545"
 _QSS_TEMPLATE = """
 * { font-family: 'Vazirmatn'; }
 QMainWindow, QDialog, QWidget { background: @BG@; color: @INK@; font-size: 10pt; }
+QLabel { background: transparent; }
 QFrame#Sidebar { background: @SIDEBAR@; }
 QFrame#Sidebar QLabel { color: #C7CDD6; }
 QLabel#AppTitle { color: white; font-size: 15pt; font-weight: bold; }
-QLabel#AppVersion { color: #8A93A3; font-size: 9pt; }
 QListWidget#NavList { background: transparent; border: none; color: #C7CDD6; font-size: 11pt; outline: none; }
 QListWidget#NavList::item { padding: 12px 14px; margin: 4px 8px; border-radius: 10px; }
 QListWidget#NavList::item:selected { background: @ACCENT@; color: white; }
@@ -44,12 +44,16 @@ QPushButton#Primary:hover { background: @ACCENT_DARK@; }
 QPushButton#Primary:disabled { background: #F1B7BC; color: #FBE9EB; }
 QPushButton#Danger { color: @DANGER@; border-color: #E7B7B7; }
 QPushButton#Danger:hover { background: #FDECEC; }
+QPushButton#StepBtn { padding: 2px 6px; font-size: 13pt; font-weight: bold; color: @ACCENT@; min-width: 0px; }
+QPushButton#StepBtn:hover { background: #FDECEC; }
 QPushButton#Chip { border-radius: 18px; padding: 7px 18px; }
 QPushButton#Chip:checked { background: @ACCENT@; color: white; border-color: @ACCENT@; font-weight: bold; }
 QLineEdit, QComboBox, QSpinBox { background: white; border: 1px solid @LINE@; border-radius: 8px; padding: 7px 10px; }
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus { border-color: @ACCENT@; }
 QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled { background: #F1F3F7; color: #A6ADBB; }
 QComboBox QAbstractItemView { background: white; color: @INK@; selection-background-color: #F0F3F8; selection-color: @INK@; border: 1px solid @LINE@; }
+QComboBox::drop-down { border: none; width: 26px; }
+QComboBox::down-arrow { image: none; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 6px solid @MUTED@; margin: 0 6px; }
 QTableWidget { background: white; border: 1px solid @LINE@; border-radius: 10px; gridline-color: @LINE@; }
 QHeaderView::section { background: #F4F6FA; color: @INK@; border: none; border-bottom: 1px solid @LINE@; padding: 9px 8px; font-weight: bold; }
 QTableWidget::item { padding: 6px; }

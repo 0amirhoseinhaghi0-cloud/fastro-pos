@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QImage, QPainter
+from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPixmap
 from PySide6.QtWidgets import QFrame, QLabel, QVBoxLayout
 
 from ..models.product import Product
@@ -54,6 +54,11 @@ class ProductCard(QFrame):
 
         self._badge = QLabel()
         self._badge.setObjectName("Badge")
+        # inline sheet (highest priority) so the red pill survives any cascade quirk
+        self._badge.setStyleSheet(
+            f"background: {ACCENT}; color: white; border-radius: 12px;"
+            "min-width: 24px; max-height: 24px; padding: 1px; font-weight: bold;"
+        )
         self._badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._badge.hide()
         self._badge.setParent(self)
@@ -69,9 +74,11 @@ class ProductCard(QFrame):
 
     # -- rendering helpers -------------------------------------------------------
 
+    CORNER_RADIUS = 10  # soft image corners
+
     def _load_image(self, image_path: Path | None):
-        """Load product image scaled; fall back to a neutral gray tile, and
-        grayscale + dim unavailable products."""
+        """Load product image scaled with rounded corners; fall back to a
+        neutral gray tile, and grayscale + dim unavailable products."""
         from PySide6.QtGui import QPixmap
 
         size = self.IMAGE_W, self.IMAGE_H
@@ -90,10 +97,34 @@ class ProductCard(QFrame):
                     painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_DestinationIn)
                     painter.fillRect(image.rect(), Qt.GlobalColor.gray)
                     painter.end()
-                return QPixmap.fromImage(image)
-        placeholder = QImage(size[0], size[1], QImage.Format.Format_ARGB32)
-        placeholder.fill(0xFFECEFF4)
-        return QPixmap.fromImage(placeholder)
+                return self._rounded(image)
+        return self._rounded_placeholder()
+
+    def _rounded(self, image: QImage) -> QPixmap:
+        """Paint ``image`` clipped to a rounded-rect path."""
+        w, h = image.width(), image.height()
+        out = QImage(w, h, QImage.Format.Format_ARGB32_Premultiplied)
+        out.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(out)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        path = QPainterPath()
+        path.addRoundedRect(0.0, 0.0, float(w), float(h), self.CORNER_RADIUS, self.CORNER_RADIUS)
+        painter.setClipPath(path)
+        painter.drawImage(0, 0, image)
+        painter.end()
+        return QPixmap.fromImage(out)
+
+    def _rounded_placeholder(self) -> QPixmap:
+        w, h = self.IMAGE_W, self.IMAGE_H
+        out = QImage(w, h, QImage.Format.Format_ARGB32_Premultiplied)
+        out.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(out)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        path = QPainterPath()
+        path.addRoundedRect(0.0, 0.0, float(w), float(h), self.CORNER_RADIUS, self.CORNER_RADIUS)
+        painter.fillPath(path, QColor(0xFF, 0xEC, 0xEF, 0xF4))
+        painter.end()
+        return QPixmap.fromImage(out)
 
     # -- state -------------------------------------------------------------------
 
@@ -103,8 +134,12 @@ class ProductCard(QFrame):
     def set_selected(self, quantity: int | None) -> None:
         """Highlight when the product is in the current invoice."""
         if quantity:
+            # NOTE: QSS parses "#RRGGBBAA" as "#AARRGGBB", so an alpha suffix
+            # on the hex color yields a wrong, dark color — use rgba() instead.
+            r, g, b = (int(ACCENT[i:i + 2], 16) for i in (1, 3, 5))
             self.setStyleSheet(
-                f"QFrame#ProductCard {{ border: 2px solid {ACCENT}; border-radius: 14px; background: {ACCENT}14; }}"
+                f"QFrame#ProductCard {{ border: 2px solid {ACCENT};"
+                f" border-radius: 14px; background: rgba({r}, {g}, {b}, 8%); }}"
             )
             self._badge.setText(format_count(quantity))
             self._badge.adjustSize()

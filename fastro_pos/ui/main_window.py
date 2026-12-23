@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ..config.constants import APP_NAME, VERSION
+from ..config.constants import APP_NAME
 from .history_view import HistoryPage
 from .icons import icon
 from .order_view import OrderPage
@@ -78,9 +78,6 @@ class MainWindow(QMainWindow):
         title = QLabel("FastRO POS")
         title.setObjectName("AppTitle")
         layout.addWidget(title)
-        version = QLabel(f"نسخه {VERSION} — آفلاین")
-        version.setObjectName("AppVersion")
-        layout.addWidget(version)
         layout.addSpacing(14)
 
         self._nav = QListWidget()
