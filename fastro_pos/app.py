@@ -11,6 +11,7 @@ from .config import constants as c
 from .config import paths
 from .context import AppContext
 from .errors import BackupError, DatabaseError
+from .ui.icons import app_icon
 from .ui.main_window import MainWindow
 from .ui.theme import apply_theme
 from .utils.logging_setup import setup_logging
@@ -24,6 +25,9 @@ def run_app(seed_demo: bool = False) -> int:
 
     app = QApplication(sys.argv)
     app.setApplicationName(c.APP_NAME)
+    # Brand mark for the title bar / taskbar — previously unset, so Windows
+    # showed a generic default icon next to the app name (reported unclear).
+    app.setWindowIcon(app_icon())
     apply_theme(app, paths.get_asset_dir())
 
     try:
