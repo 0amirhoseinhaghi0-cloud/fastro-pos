@@ -5,6 +5,8 @@ from ..errors import ValidationError
 from ..repositories.settings_repository import SettingsRepository
 
 KEY_RESTAURANT_NAME = "restaurant_name"
+KEY_CONTACT_PHONE = "contact_phone"
+KEY_CONTACT_ADDRESS = "contact_address"
 KEY_RECEIPT_FOOTER = "receipt_footer"
 KEY_RECEIPT_FONT_SCALE = "receipt_font_scale"
 KEY_RECEIPT_FONT = "receipt_font"
@@ -22,6 +24,8 @@ FONT_FAMILY_LABELS: dict[str, str] = {"Vazirmatn": "وزیرمتن", "Vazirmatn-
 
 _DEFAULTS: dict[str, str] = {
     KEY_RESTAURANT_NAME: c.DEFAULT_RESTAURANT_NAME,
+    KEY_CONTACT_PHONE: "",
+    KEY_CONTACT_ADDRESS: "",
     KEY_RECEIPT_FOOTER: c.DEFAULT_RECEIPT_FOOTER,
     KEY_RECEIPT_FONT_SCALE: "normal",
     KEY_RECEIPT_FONT: "Vazirmatn",
@@ -50,6 +54,12 @@ class SettingsService:
 
     def restaurant_name(self) -> str:
         return self.get(KEY_RESTAURANT_NAME) or c.DEFAULT_RESTAURANT_NAME
+
+    def contact_phone(self) -> str:
+        return self.get(KEY_CONTACT_PHONE).strip()
+
+    def contact_address(self) -> str:
+        return self.get(KEY_CONTACT_ADDRESS).strip()
 
     def receipt_footer(self) -> str:
         return self.get(KEY_RECEIPT_FOOTER)
@@ -90,6 +100,8 @@ class SettingsService:
         backup_dir: str,
         auto_backup_enabled: bool,
         backup_keep_count: int,
+        contact_phone: str = "",
+        contact_address: str = "",
     ) -> None:
         if not (restaurant_name or "").strip():
             raise ValidationError("نام فست‌فود نمی‌تواند خالی باشد.")
@@ -103,6 +115,8 @@ class SettingsService:
         self._repo.set_many(
             {
                 KEY_RESTAURANT_NAME: restaurant_name.strip(),
+                KEY_CONTACT_PHONE: (contact_phone or "").strip(),
+                KEY_CONTACT_ADDRESS: (contact_address or "").strip(),
                 KEY_RECEIPT_FOOTER: receipt_footer.strip(),
                 KEY_RECEIPT_FONT_SCALE: receipt_font_scale,
                 KEY_RECEIPT_FONT: receipt_font,
