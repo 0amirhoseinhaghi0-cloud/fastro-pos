@@ -50,6 +50,11 @@ class ReceiptRenderer:
         self._f_body_b = load_font(self.fonts_dir, sizes[1], bold=True, family=font_family)
         self._f_small = load_font(self.fonts_dir, sizes[0], family=font_family)
         self._line_gap = 12
+        # glyph-box heights for every font used in vertical layout
+        self._title_box = self._box(self._f_title)
+        self._body_box = self._box(self._f_body)
+        self._body_b_box = self._box(self._f_body_b)
+        self._small_box = self._box(self._f_small)
         # computed per receipt in render(): dynamic column widths + the
         # scale actually used for the amount cells (1.0 in the common case)
         self._qty_col_width = self.QTY_COL_WIDTH
@@ -57,6 +62,18 @@ class ReceiptRenderer:
         self._amount_scale = 1.0
 
     # -- geometry helpers ---------------------------------------------------------
+
+    @staticmethod
+    def _box(font: ImageFont.FreeTypeFont) -> int:
+        """Real glyph-box height (ascent+descent).
+
+        Vazirmatn's box is ~1.58x the nominal size (76px @ size 48), so every
+        vertical layout decision MUST use this — using ``font.size`` clips the
+        bottom of white-on-black band labels and lets descenders cross the
+        table borders.
+        """
+        ascent, descent = font.getmetrics()
+        return ascent + descent
 
     @property
     def _name_right(self) -> int:
@@ -110,6 +127,8 @@ class ReceiptRenderer:
                 self._amount_scale = scale
                 self._f_qty = f_qty
                 self._f_total = f_total
+                self._qty_box = self._box(f_qty)
+                self._total_box = self._box(f_total)
                 return f_qty, f_total
         raise AssertionError("unreachable")
 
@@ -163,7 +182,7 @@ class ReceiptRenderer:
 
         # 1) header — restaurant name only (no logo/phone/branch per spec)
         draw_text(draw, (width // 2, y), data.restaurant_name, self._f_title, _INK, "ma")
-        y += self._f_title.size + 22
+        y += self._title_box + 26
         y = self._dashed(draw, y)
 
         # 2) order info: number / jalali date / time (label right, value left)
@@ -174,42 +193,44 @@ class ReceiptRenderer:
         ):
             draw_text(draw, (width - margin, y), label, self._f_body, _INK, "ra")
             draw_text(draw, (margin, y), value, self._f_body_b, _INK, "la")
-            y += self._f_body.size + 8
-        y += 4
+            y += self._body_box + 10
+        y += 10
         y = self._dashed(draw, y)
 
         # 3) items grid: black header band + bordered rows (sample design)
         # columns are fitted first so extreme prices never collide
         f_qty, f_total = self._fit_columns(data)
+        y += 8  # breathing room between the dashed rule and the table
         y = self._draw_table(draw, data, f_qty, f_total, y)
+        y += 12
         y = self._dashed(draw, y)
 
         # 4) totals
         draw_text(draw, (width - margin, y), "تعداد اقلام:", self._f_body, _INK, "ra")
         draw_text(draw, (self._qty_center, y), format_count(data.items_count), f_total, _INK, "ma")
-        y += self._f_body.size + 12
+        y += self._body_box + 14
         draw_text(draw, (width - margin, y), "مبلغ نهایی:", self._f_body_b, _INK, "ra")
         draw_text(draw, (margin, y), f"{format_money(data.total_amount)} ریال", f_total, _INK, "la")
-        y += f_total.size + 18
+        y += self._total_box + 24
         y = self._dashed(draw, y)
 
         # 5) contact info (settings-driven; each line is skipped when empty)
         if data.phone:
             draw_text(draw, (width // 2, y), f"تلفن: {data.phone}", self._f_body, _INK, "ma")
-            y += self._f_body.size + 8
+            y += self._body_box + 12
         if data.address:
             for line in self._wrap(data.address, self._f_small, width - 2 * margin):
                 draw_text(draw, (width // 2, y), line, self._f_small, _INK, "ma")
-                y += self._f_small.size + 6
-        y += 6
+                y += self._small_box + 8
+        y += 10
         y = self._dashed(draw, y)
 
         # 6) footer message — solid black + bold so it never fades on paper
         if data.footer_message:
             draw_text(draw, (width // 2, y), data.footer_message, self._f_body_b, _INK, "ma")
-            y += self._f_body_b.size + 12
+            y += self._body_b_box + 14
 
-        y += 90  # bottom feed before the cut
+        y += 150  # bottom feed before the cut — keeps the receipt a touch taller
 
         # 7) crop → downscale to printer width → hard 1-bit threshold
         canvas = img.crop((0, 0, width, y))
@@ -224,24 +245,24 @@ class ReceiptRenderer:
         right = self._name_right
         left = self.MARGIN
         line_w = 3
-        head_h = self._f_body_b.size + 18
+        head_h = self._body_b_box + 26
 
-        # header band (solid ink, white text) — PIL's "ma" anchor puts xy at
-        # the text TOP, so each label gets a per-font centered y and stays
-        # fully inside the band
+        # header band (solid ink, white text) — PIL anchors put xy on the
+        # ASCENT line, so center each label by its real glyph-box height;
+        # that keeps descenders (جمع/فی tails) fully inside the band
         draw.rectangle([left, y, right, y + head_h], fill=_INK)
-        draw_text(draw, (right - 10, y + (head_h - self._f_body_b.size) // 2), "کالا", self._f_body_b, (255, 255, 255), "ra")
-        draw_text(draw, (self._qty_center, y + (head_h - f_qty.size) // 2), "تعداد × فی", f_qty, (255, 255, 255), "ma")
-        draw_text(draw, (self._total_center, y + (head_h - f_total.size) // 2), "جمع", f_total, (255, 255, 255), "ma")
+        draw_text(draw, (right - 10, y + (head_h - self._body_b_box) // 2), "کالا", self._f_body_b, (255, 255, 255), "ra")
+        draw_text(draw, (self._qty_center, y + (head_h - self._qty_box) // 2), "تعداد × فی", f_qty, (255, 255, 255), "ma")
+        draw_text(draw, (self._total_center, y + (head_h - self._total_box) // 2), "جمع", f_total, (255, 255, 255), "ma")
         y += head_h
         table_top = y
 
         # measure rows first so the verticals can span the whole body
-        line_h = self._f_body.size + 8
+        line_h = self._body_box + 12
         rows = []
         for item in data.items:
             lines = self._wrap(item.name, self._f_body, self._name_width - 20)
-            row_h = len(lines) * line_h + 14
+            row_h = len(lines) * line_h + 18
             rows.append((item, lines, y, row_h))
             y += row_h
         table_bottom = y
@@ -258,18 +279,20 @@ class ReceiptRenderer:
             draw.line([(left, row_y), (right, row_y)], fill=_INK, width=line_w)
 
         # cells: name (wrapped, right) | qty (centered) | total (centered)
+        # every cell centers its text by the real glyph-box height so
+        # descenders (همبرگر's گ tails) never touch the row borders
         for item, lines, row_y, row_h in rows:
             for index, line in enumerate(lines):
-                draw_text(draw, (right - 10, row_y + 7 + index * line_h), line, self._f_body, _INK, "ra")
+                draw_text(draw, (right - 10, row_y + 9 + index * line_h), line, self._f_body, _INK, "ra")
             draw_text(
                 draw,
-                (self._qty_center, row_y + max(2, (row_h - f_qty.size) // 2)),
+                (self._qty_center, row_y + max(2, (row_h - self._qty_box) // 2)),
                 f"{format_count(item.quantity)} × {format_money(item.unit_price)}",
                 f_qty, _INK, "ma",
             )
             draw_text(
                 draw,
-                (self._total_center, row_y + max(2, (row_h - f_total.size) // 2)),
+                (self._total_center, row_y + max(2, (row_h - self._total_box) // 2)),
                 format_money(item.line_total),
                 f_total, _INK, "ma",
             )
