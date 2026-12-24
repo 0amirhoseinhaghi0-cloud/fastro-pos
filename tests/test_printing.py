@@ -243,3 +243,75 @@ def test_normal_prices_keep_standard_layout():
     assert renderer._qty_col_width >= ReceiptRenderer.QTY_COL_WIDTH
     assert renderer._total_col_width >= ReceiptRenderer.TOTAL_COL_WIDTH
     assert renderer._name_width >= ReceiptRenderer.NAME_MIN_WIDTH
+
+
+# -- regression: receipt vertical geometry (band labels + row descenders) -------
+
+def _clipping_demo_data() -> ReceiptData:
+    """Small receipt whose rows exercise descender clearance (همبرگر)."""
+    return ReceiptData(
+        restaurant_name="فست فود صدیف",
+        order_number="۲۰۰۰۲",
+        date_display="۱۴۰۵/۱۰/۰۳",
+        time_display="۱۴:۲۵",
+        items=[
+            ReceiptItem(name="همبرگر", quantity=1, unit_price=14_000, line_total=14_000),
+            ReceiptItem(name="بذری", quantity=1, unit_price=7_500_000, line_total=7_500_000),
+        ],
+        items_count=2,
+        total_amount=7_514_000,
+        footer_message="با تشکر از انتخاب شما",
+    )
+
+
+def _ink_runs(img: Image.Image, min_black: float) -> list[tuple[int, int]]:
+    """Consecutive 1-bit rows that are at least ``min_black`` ink coverage."""
+    px = img.load()
+    w, h = img.size
+    runs = []
+    for y in range(h):
+        black = sum(1 for x in range(w) if px[x, y] < 128)
+        if black >= min_black * w:
+            if runs and y - runs[-1][1] <= 1:
+                runs[-1][1] = y
+            else:
+                runs.append([y, y])
+    return [(a, b) for a, b in runs]
+
+
+def test_band_labels_not_clipped_at_band_bottom():
+    """Regression: جمع/تعداد × فی/کالا lost their bottom parts when vertical
+    centering used font.size instead of the real glyph box; white glyph
+    pixels then reached the band's last row. The metric-based layout keeps
+    every descender inside the band with clear room below it."""
+    renderer = ReceiptRenderer(FONTS_DIR)
+    img = renderer.render(_clipping_demo_data()).convert("L")
+    px = img.load()
+    w = img.size[0]
+    band = max(_ink_runs(img, 0.65), key=lambda r: r[1] - r[0])
+    assert band[1] - band[0] >= 20, "header band not found"
+    # the band's own x-extent (exclude the white paper margins left/right)
+    xs = [x for x in range(w) if px[x, band[0] + 2] < 128]
+    left, right = min(xs), max(xs)
+    # the last 3 rows of the band interior must be pure ink — a clipped
+    # label would paint white glyph pixels right up to the band edge
+    for y in range(band[1] - 2, band[1] + 1):
+        white = sum(1 for x in range(left + 3, right - 2) if px[x, y] > 200)
+        assert white == 0, f"white pixels touch band bottom row {y} — labels clipped"
+
+
+def test_table_rows_leave_descender_clearance():
+    """Regression: row text crossed the bottom border (همبرگر's گ tails).
+    Metric-based rows keep clear space; assert no row collapsed to the old
+    cramped height."""
+    renderer = ReceiptRenderer(FONTS_DIR)
+    img = renderer.render(_clipping_demo_data()).convert("L")
+    band = max(_ink_runs(img, 0.65), key=lambda r: r[1] - r[0])
+    # grid lines are thin (1–2 dot) mostly-ink runs below the band
+    grid = [(a, b) for a, b in _ink_runs(img, 0.65) if b - a <= 3 and a > band[1]]
+    tops = [a for a, _b in grid]
+    gaps = [b - a for a, b in zip(tops, tops[1:])]
+    assert gaps, "table grid lines not found"
+    # metric-based single-line rows are ~52 dots; the old cramped layout
+    # squeezed them to ~35
+    assert min(gaps) >= 45, f"row too tight ({min(gaps)} dots) — descenders would cross borders"
