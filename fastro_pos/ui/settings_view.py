@@ -1,6 +1,7 @@
 """Settings page: receipt, printer, backup, autostart."""
 from __future__ import annotations
 
+from PySide6.QtGui import QFontMetrics
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -11,6 +12,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
+    QScrollArea,
     QSpinBox,
     QVBoxLayout,
     QWidget,
@@ -32,7 +34,17 @@ class SettingsPage(QWidget):
         super().__init__()
         self._context = context
 
-        root = QVBoxLayout(self)
+        # The page stacks five cards; on short windows a plain layout would
+        # crush the input rows until their text clips (reported bug), so the
+        # whole content lives in a scroll area and keeps its natural size.
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        inner = QWidget()
+        root = QVBoxLayout(inner)
         root.setContentsMargins(16, 12, 16, 12)
         root.setSpacing(12)
 
@@ -128,6 +140,24 @@ class SettingsPage(QWidget):
         save_btn.clicked.connect(self._save)
         root.addWidget(save_btn)
         root.addStretch(1)
+
+        scroll.setWidget(inner)
+        outer.addWidget(scroll)
+
+        # Vazirmatn's glyph box is ~1.58x the nominal font size; give every
+        # input the height it actually needs so text never clips vertically
+        for field in (
+            self._restaurant_name,
+            self._phone,
+            self._address,
+            self._footer,
+            self._font_scale,
+            self._font_family,
+            self._printer,
+            self._keep_count,
+        ):
+            needed = QFontMetrics(field.font()).height() + 16
+            field.setMinimumHeight(max(field.minimumHeight(), needed))
 
         self._load()
 

@@ -48,7 +48,7 @@ QPushButton#StepBtn { padding: 2px 6px; font-size: 13pt; font-weight: bold; colo
 QPushButton#StepBtn:hover { background: #FDECEC; }
 QPushButton#Chip { border-radius: 18px; padding: 7px 18px; }
 QPushButton#Chip:checked { background: @ACCENT@; color: white; border-color: @ACCENT@; font-weight: bold; }
-QLineEdit, QComboBox, QSpinBox { background: white; border: 1px solid @LINE@; border-radius: 8px; padding: 7px 10px; }
+QLineEdit, QComboBox, QSpinBox { background: white; border: 1px solid @LINE@; border-radius: 8px; padding: 5px 10px; min-height: 34px; }
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus { border-color: @ACCENT@; }
 QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled { background: #F1F3F7; color: #A6ADBB; }
 QComboBox QAbstractItemView { background: white; color: @INK@; selection-background-color: #F0F3F8; selection-color: @INK@; border: 1px solid @LINE@; }
@@ -80,6 +80,7 @@ QListWidget#CatList { background: white; border: 1px solid @LINE@; border-radius
 QListWidget#CatList::item { padding: 10px; }
 QListWidget#CatList::item:selected { background: #FDE7E9; color: @INK@; }
 QFrame#Toast { background: @OK@; border: none; border-radius: 12px; }
+QScrollArea { background: transparent; border: none; }
 QFrame#Toast QLabel { background: transparent; color: white; font-weight: bold; font-size: 11pt; }
 """
 
