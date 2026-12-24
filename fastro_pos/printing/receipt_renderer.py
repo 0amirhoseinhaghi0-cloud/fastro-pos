@@ -75,6 +75,16 @@ class ReceiptRenderer:
         """Name column: from the qty column's left edge to the right margin."""
         return self._name_right - (self._qty_right - self.COL_GAP)
 
+    @property
+    def _total_center(self) -> int:
+        """Horizontal center of the leftmost جمع column box."""
+        return (self.MARGIN + self._total_right) // 2
+
+    @property
+    def _qty_center(self) -> int:
+        """Horizontal center of the تعداد × فی column box."""
+        return ((self._total_right + self.COL_GAP) + self._qty_right) // 2
+
     def _fit_columns(self, data: ReceiptData) -> tuple[ImageFont.FreeTypeFont, ImageFont.FreeTypeFont]:
         """Pick amount-cell fonts/columns so money text never collides.
 
@@ -149,11 +159,11 @@ class ReceiptRenderer:
         margin = self.MARGIN
         img = Image.new("RGB", (width, 6000), "white")
         draw = ImageDraw.Draw(img)
-        y = 30
+        y = 40
 
         # 1) header — restaurant name only (no logo/phone/branch per spec)
         draw_text(draw, (width // 2, y), data.restaurant_name, self._f_title, _INK, "ma")
-        y += self._f_title.size + 16
+        y += self._f_title.size + 22
         y = self._dashed(draw, y)
 
         # 2) order info: number / jalali date / time (label right, value left)
@@ -164,53 +174,103 @@ class ReceiptRenderer:
         ):
             draw_text(draw, (width - margin, y), label, self._f_body, _INK, "ra")
             draw_text(draw, (margin, y), value, self._f_body_b, _INK, "la")
-            y += self._f_body.size + 6
+            y += self._f_body.size + 8
+        y += 4
         y = self._dashed(draw, y)
 
-        # 3) table header: کالا (right) | تعداد × فی (middle) | جمع (left)
+        # 3) items grid: black header band + bordered rows (sample design)
         # columns are fitted first so extreme prices never collide
         f_qty, f_total = self._fit_columns(data)
-        draw_text(draw, (width - margin, y), "کالا", self._f_body_b, _INK, "ra")
-        draw_text(draw, (self._qty_right, y), "تعداد × فی", f_qty, _INK, "ra")
-        draw_text(draw, (self._total_right, y), "جمع", f_total, _INK, "ra")
-        y += self._f_body.size + 8
+        y = self._draw_table(draw, data, f_qty, f_total, y)
         y = self._dashed(draw, y)
 
-        # 4) item rows (long names wrap inside the name column)
-        line_h = self._f_body.size + 8
-        for item in data.items:
-            lines = self._wrap(item.name, self._f_body, self._name_width)
-            row_height = len(lines) * line_h
-            for index, line in enumerate(lines):
-                draw_text(draw, (width - margin, y + index * line_h), line, self._f_body, _INK, "ra")
-            draw_text(
-                draw,
-                (self._qty_right, y),
-                f"{format_count(item.quantity)} × {format_money(item.unit_price)}",
-                f_qty, _INK, "ra",
-            )
-            draw_text(draw, (self._total_right, y), format_money(item.line_total), f_total, _INK, "ra")
-            y += row_height + 6
-        y = self._dashed(draw, y)
-
-        # 5) totals
+        # 4) totals
         draw_text(draw, (width - margin, y), "تعداد اقلام:", self._f_body, _INK, "ra")
-        draw_text(draw, (self._qty_right, y), format_count(data.items_count), f_total, _INK, "la")
-        y += self._f_body.size + 10
-        y = self._dashed(draw, y)
+        draw_text(draw, (self._qty_center, y), format_count(data.items_count), f_total, _INK, "ma")
+        y += self._f_body.size + 12
         draw_text(draw, (width - margin, y), "مبلغ نهایی:", self._f_body_b, _INK, "ra")
         draw_text(draw, (margin, y), f"{format_money(data.total_amount)} ریال", f_total, _INK, "la")
         y += f_total.size + 18
+        y = self._dashed(draw, y)
 
-        # 6) footer message
+        # 5) contact info (settings-driven; each line is skipped when empty)
+        if data.phone:
+            draw_text(draw, (width // 2, y), f"تلفن: {data.phone}", self._f_body, _INK, "ma")
+            y += self._f_body.size + 8
+        if data.address:
+            for line in self._wrap(data.address, self._f_small, width - 2 * margin):
+                draw_text(draw, (width // 2, y), line, self._f_small, _INK, "ma")
+                y += self._f_small.size + 6
+        y += 6
+        y = self._dashed(draw, y)
+
+        # 6) footer message — solid black + bold so it never fades on paper
         if data.footer_message:
-            draw_text(draw, (width // 2, y), data.footer_message, self._f_small, _GRAY, "ma")
-            y += self._f_small.size + 12
+            draw_text(draw, (width // 2, y), data.footer_message, self._f_body_b, _INK, "ma")
+            y += self._f_body_b.size + 12
 
-        y += 70  # bottom feed before the cut
+        y += 90  # bottom feed before the cut
 
-        # 7) crop → downscale to printer width → 1-bit
+        # 7) crop → downscale to printer width → hard 1-bit threshold
         canvas = img.crop((0, 0, width, y))
         dots_height = max(1, round(canvas.height / 2))
         canvas = canvas.resize((c.PRINT_WIDTH_DOTS, dots_height), Image.LANCZOS)
-        return canvas.convert("1")
+        # no dithering: text strokes stay solid; ink stays pixel-0 (PIL
+        # semantics) — the encoder swaps to printer polarity before packing
+        return canvas.convert("L").point(lambda p: 0 if p < 170 else 255, mode="1")
+
+    def _draw_table(self, draw: ImageDraw.ImageDraw, data: ReceiptData, f_qty, f_total, y: int) -> int:
+        """Bordered items grid: black header band, white labels, grid rows."""
+        right = self._name_right
+        left = self.MARGIN
+        line_w = 3
+        head_h = self._f_body_b.size + 18
+
+        # header band (solid ink, white text) — PIL's "ma" anchor puts xy at
+        # the text TOP, so each label gets a per-font centered y and stays
+        # fully inside the band
+        draw.rectangle([left, y, right, y + head_h], fill=_INK)
+        draw_text(draw, (right - 10, y + (head_h - self._f_body_b.size) // 2), "کالا", self._f_body_b, (255, 255, 255), "ra")
+        draw_text(draw, (self._qty_center, y + (head_h - f_qty.size) // 2), "تعداد × فی", f_qty, (255, 255, 255), "ma")
+        draw_text(draw, (self._total_center, y + (head_h - f_total.size) // 2), "جمع", f_total, (255, 255, 255), "ma")
+        y += head_h
+        table_top = y
+
+        # measure rows first so the verticals can span the whole body
+        line_h = self._f_body.size + 8
+        rows = []
+        for item in data.items:
+            lines = self._wrap(item.name, self._f_body, self._name_width - 20)
+            row_h = len(lines) * line_h + 14
+            rows.append((item, lines, y, row_h))
+            y += row_h
+        table_bottom = y
+
+        # vertical separators + outer bottom border
+        sep_between_total_qty = self._total_right + self.COL_GAP // 2
+        sep_between_qty_name = self._qty_right + self.COL_GAP // 2
+        for x in (sep_between_total_qty, sep_between_qty_name):
+            draw.line([(x, table_top), (x, table_bottom)], fill=_INK, width=line_w)
+        draw.line([(left, table_bottom), (right, table_bottom)], fill=_INK, width=line_w)
+
+        # horizontal row borders (below every row, above the first row)
+        for _item, _lines, row_y, _row_h in rows:
+            draw.line([(left, row_y), (right, row_y)], fill=_INK, width=line_w)
+
+        # cells: name (wrapped, right) | qty (centered) | total (centered)
+        for item, lines, row_y, row_h in rows:
+            for index, line in enumerate(lines):
+                draw_text(draw, (right - 10, row_y + 7 + index * line_h), line, self._f_body, _INK, "ra")
+            draw_text(
+                draw,
+                (self._qty_center, row_y + max(2, (row_h - f_qty.size) // 2)),
+                f"{format_count(item.quantity)} × {format_money(item.unit_price)}",
+                f_qty, _INK, "ma",
+            )
+            draw_text(
+                draw,
+                (self._total_center, row_y + max(2, (row_h - f_total.size) // 2)),
+                format_money(item.line_total),
+                f_total, _INK, "ma",
+            )
+        return y
