@@ -15,12 +15,12 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
-    QSpinBox,
     QVBoxLayout,
 )
 
 from ..errors import FastroError
 from ..models.product import Product
+from ..utils.formatting import format_grouped, to_latin_digits
 from .widgets import dialog_buttons, show_error
 
 
@@ -41,11 +41,20 @@ class ProductDialog(QDialog):
         self._name = QLineEdit()
         form.addRow("نام محصول:", self._name)
 
-        self._price = QSpinBox()
-        self._price.setRange(0, 999_999_999)
-        self._price.setGroupSeparatorShown(True)
-        self._price.setSuffix(" ریال")
-        form.addRow("قیمت (ریال):", self._price)
+        # Price input groups every three digits WHILE TYPING (like the
+        # printed receipt: ۳۵۰,۰۰۰) so amounts can't be misread. A plain
+        # line edit replaces QSpinBox: the spinbox's locale-dependent group
+        # separator broke manual entry on Persian-locale Windows (values
+        # silently mis-parsed after the first save).
+        price_row = QHBoxLayout()
+        self._price = QLineEdit()
+        self._price.setPlaceholderText("مثلاً 350,000")
+        self._price.textChanged.connect(self._format_price)
+        price_row.addWidget(self._price, 1)
+        unit = QLabel("ریال")
+        unit.setObjectName("muted")
+        price_row.addWidget(unit)
+        form.addRow("قیمت (ریال):", price_row)
 
         self._category = QComboBox()
         for category in context.categories.list_categories():
@@ -81,13 +90,28 @@ class ProductDialog(QDialog):
 
         if product:
             self._name.setText(product.name)
-            self._price.setValue(product.price)
+            self._price.setText(format_grouped(product.price))
             index = self._category.findData(product.category_id)
             self._category.setCurrentIndex(max(0, index))
             self._active.setChecked(product.is_active)
             path = context.products.resolve_image_path(product)
             if path:
                 self._show_preview(path)
+
+    def _format_price(self, text: str) -> None:
+        """Re-render the price with a comma after every three digits."""
+        digits = "".join(ch for ch in to_latin_digits(text) if ch.isdigit())
+        formatted = format_grouped(int(digits)) if digits else ""
+        if formatted == text:
+            return
+        self._price.blockSignals(True)
+        self._price.setText(formatted)
+        self._price.blockSignals(False)
+        self._price.setCursorPosition(len(formatted))
+
+    def _price_value(self) -> int:
+        digits = "".join(ch for ch in to_latin_digits(self._price.text()) if ch.isdigit())
+        return int(digits) if digits else 0
 
     def _pick_image(self) -> None:
         path, _filter = QFileDialog.getOpenFileName(
@@ -119,7 +143,7 @@ class ProductDialog(QDialog):
             self._context.products.save_product(
                 product_id=self._product.id if self._product else None,
                 name=self._name.text(),
-                price=self._price.value(),
+                price=self._price_value(),
                 category_id=int(self._category.currentData()),
                 is_active=self._active.isChecked(),
                 image_source=self._image_source,

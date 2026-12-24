@@ -170,13 +170,18 @@ class ProductsPage(QWidget):
         product_id = self._selected_product_id()
         if product_id is None:
             return
-        product = self._context.products.get_product(product_id)
-        dialog = ProductDialog(self._context, product=product, parent=self)
-        if dialog.exec():
-            self._reload()
+        self._open_edit_dialog(product_id)
 
     def _edit_product(self, product_id: int) -> None:
-        product = self._context.products.get_product(product_id)
+        self._open_edit_dialog(product_id)
+
+    def _open_edit_dialog(self, product_id: int) -> None:
+        try:
+            product = self._context.products.get_product(product_id)
+        except FastroError as exc:
+            # a failed lookup must never look like a dead button
+            show_error(self, str(exc))
+            return
         dialog = ProductDialog(self._context, product=product, parent=self)
         if dialog.exec():
             self._reload()

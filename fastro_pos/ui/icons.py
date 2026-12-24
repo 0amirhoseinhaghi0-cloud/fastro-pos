@@ -1,8 +1,10 @@
 """Unified inline SVG icon set (single stroke style, tintable)."""
 from __future__ import annotations
 
-from PySide6.QtCore import QByteArray
-from PySide6.QtGui import QIcon, QPixmap
+from PySide6.QtCore import QByteArray, Qt
+from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap
+
+from .theme import ACCENT
 
 _TEMPLATES: dict[str, str] = {
     "order": "<path d='M6 3h12v18l-2-1.5L14 21l-2-1.5L10 21l-2-1.5L6 21z'/><path d='M9 8h6M9 12h6'/>",
@@ -35,3 +37,36 @@ def icon(name: str, color: str = "#667085") -> QIcon:
     pixmap = QPixmap()
     pixmap.loadFromData(QByteArray(svg.encode("utf-8")), "image/svg")
     return QIcon(pixmap)
+
+
+def app_logo_pixmap(size: int = 48) -> QPixmap:
+    """Rounded accent tile with the F monogram — the app's brand mark.
+
+    Drawn with QPainter (no external asset), high-contrast by design so it
+    stays legible next to the app title in the sidebar and in the title bar.
+    """
+    pixmap = QPixmap(size, size)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+    radius = max(6, round(size * 0.26))
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QColor(ACCENT))
+    painter.drawRoundedRect(0, 0, size, size, radius, radius)
+    painter.setPen(QColor("#FFFFFF"))
+    font = QFont("Vazirmatn")
+    font.setBold(True)
+    font.setPixelSize(round(size * 0.62))
+    painter.setFont(font)
+    painter.drawText(pixmap.rect().adjusted(0, -round(size * 0.05), 0, 0), Qt.AlignmentFlag.AlignCenter, "F")
+    painter.end()
+    return pixmap
+
+
+def app_icon() -> QIcon:
+    """Window/taskbar icon: the brand mark at several resolutions."""
+    icon_obj = QIcon()
+    for size in (16, 24, 32, 48, 64, 128, 256):
+        icon_obj.addPixmap(app_logo_pixmap(size))
+    return icon_obj

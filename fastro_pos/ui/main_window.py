@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
 
 from ..config.constants import APP_NAME
 from .history_view import HistoryPage
-from .icons import icon
+from .icons import app_logo_pixmap, icon
 from .order_view import OrderPage
 from .products_view import ProductsPage
 from .reports_view import ReportsPage
@@ -75,9 +75,16 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(12, 18, 12, 12)
         layout.setSpacing(8)
 
+        brand = QHBoxLayout()
+        brand.setSpacing(10)
+        logo = QLabel()
+        logo.setPixmap(app_logo_pixmap(40))
+        logo.setFixedSize(40, 40)
+        brand.addWidget(logo)
         title = QLabel("FastRO POS")
         title.setObjectName("AppTitle")
-        layout.addWidget(title)
+        brand.addWidget(title, 1)
+        layout.addLayout(brand)
         layout.addSpacing(14)
 
         self._nav = QListWidget()

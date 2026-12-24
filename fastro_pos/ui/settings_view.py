@@ -42,6 +42,12 @@ class SettingsPage(QWidget):
         form.setSpacing(10)
         self._restaurant_name = QLineEdit()
         form.addRow("نام فست‌فود:", self._restaurant_name)
+        self._phone = QLineEdit()
+        self._phone.setPlaceholderText("مثال: ۰۹۱۲۳۴۵۶۷۸۹")
+        form.addRow("شماره تلفن (روی فاکتور):", self._phone)
+        self._address = QLineEdit()
+        self._address.setPlaceholderText("مثال: تهران، خیابان ولی‌عصر، پلاک ۱۲")
+        form.addRow("آدرس (روی فاکتور):", self._address)
         self._footer = QLineEdit()
         self._footer.setPlaceholderText("مثال: با تشکر از انتخاب شما")
         form.addRow("پیام پایانی فاکتور:", self._footer)
@@ -141,6 +147,8 @@ class SettingsPage(QWidget):
     def _load(self) -> None:
         settings = self._context.settings
         self._restaurant_name.setText(settings.restaurant_name())
+        self._phone.setText(settings.contact_phone())
+        self._address.setText(settings.contact_address())
         self._footer.setText(settings.receipt_footer())
         index = self._font_scale.findData(settings.receipt_font_scale())
         self._font_scale.setCurrentIndex(max(0, index))
@@ -175,6 +183,8 @@ class SettingsPage(QWidget):
     def _collect(self) -> dict:
         return {
             "restaurant_name": self._restaurant_name.text(),
+            "contact_phone": self._phone.text(),
+            "contact_address": self._address.text(),
             "receipt_footer": self._footer.text(),
             "receipt_font_scale": self._font_scale.currentData(),
             "receipt_font": self._font_family.currentData(),
