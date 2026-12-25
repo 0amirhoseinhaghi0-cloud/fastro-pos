@@ -8,7 +8,10 @@ from __future__ import annotations
 from datetime import datetime
 
 _FA_DIGITS = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
-_EN_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789")
+# Both Persian (U+06F0–06F9) and Arabic (U+0660–0669) digit ranges: some
+# Windows Persian IMEs emit the Arabic range, which previously slipped
+# through digit parsing in forms.
+_EN_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 
 
 def to_persian_digits(text: str) -> str:
