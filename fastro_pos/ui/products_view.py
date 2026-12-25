@@ -162,7 +162,11 @@ class ProductsPage(QWidget):
         return int(item.data(0x0100)) if item else None
 
     def _add_product(self) -> None:
-        dialog = ProductDialog(self._context, parent=self)
+        try:
+            dialog = ProductDialog(self._context, parent=self)
+        except Exception as exc:  # noqa: BLE001 — the button must never look dead
+            show_error(self, f"باز کردن فرم محصول ممکن نشد: {exc}")
+            return
         if dialog.exec():
             self._reload()
 
@@ -178,11 +182,14 @@ class ProductsPage(QWidget):
     def _open_edit_dialog(self, product_id: int) -> None:
         try:
             product = self._context.products.get_product(product_id)
+            dialog = ProductDialog(self._context, product=product, parent=self)
         except FastroError as exc:
             # a failed lookup must never look like a dead button
             show_error(self, str(exc))
             return
-        dialog = ProductDialog(self._context, product=product, parent=self)
+        except Exception as exc:  # noqa: BLE001 — ditto: visible message, no silence
+            show_error(self, f"باز کردن فرم ویرایش ممکن نشد: {exc}")
+            return
         if dialog.exec():
             self._reload()
 

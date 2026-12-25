@@ -31,6 +31,10 @@ class ProductDialog(QDialog):
         self._product = product
         self._image_source: Path | None = None
         self._remove_image = False
+        # Every edit opens a brand-new form: once closed, the dialog frees
+        # itself instead of lingering as a hidden child of the page, so no
+        # state from a previous edit can leak into the next one.
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self.setWindowTitle("ویرایش محصول" if product else "محصول جدید")
         self.setMinimumWidth(440)
 
@@ -133,23 +137,35 @@ class ProductDialog(QDialog):
         image = QImage(str(path))
         if image.isNull():
             return
-        self._preview.setPixmap(
-            image.scaled(104, 84, Qt.AspectRatioMode.KeepAspectRatio,
-                         Qt.TransformationMode.SmoothTransformation)
-        )
+        scaled = image.scaled(104, 84, Qt.AspectRatioMode.KeepAspectRatio,
+                              Qt.TransformationMode.SmoothTransformation)
+        # PySide6 ≥6.7 removed setPixmap's implicit QImage→QPixmap conversion:
+        # passing the QImage directly raises TypeError, which (thrown during
+        # __init__) killed the whole edit dialog for any product that had an
+        # image — the edit button looked dead with no message at all.
+        self._preview.setPixmap(QPixmap.fromImage(scaled))
 
     def _save(self) -> None:
+        data = self._category.currentData()
+        if data is None:
+            show_error(self, "دسته‌بندی‌ای برای انتخاب وجود ندارد؛ ابتدا در بخش «دسته‌ها» یک دسته بسازید.")
+            return
         try:
             self._context.products.save_product(
                 product_id=self._product.id if self._product else None,
                 name=self._name.text(),
                 price=self._price_value(),
-                category_id=int(self._category.currentData()),
+                category_id=int(data),
                 is_active=self._active.isChecked(),
                 image_source=self._image_source,
                 remove_image=self._remove_image,
             )
         except FastroError as exc:
             show_error(self, str(exc))
+            return
+        except Exception as exc:  # noqa: BLE001 — a locked image file (Windows) or
+            # any unexpected failure must show a message and keep the form
+            # usable; a silent dead save button is what broke re-editing.
+            show_error(self, f"ذخیره انجام نشد: {exc}")
             return
         self.accept()
