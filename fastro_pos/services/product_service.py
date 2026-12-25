@@ -5,6 +5,7 @@ import uuid
 from pathlib import Path
 
 from PIL import Image, UnidentifiedImageError
+from PIL.Image import DecompressionBombError
 
 from ..errors import NotFoundError, ValidationError
 from ..models.product import Product
@@ -86,11 +87,28 @@ class ProductService:
         fields: dict = {"name": clean_name, "price": price, "category_id": category_id, "is_active": is_active}
         if remove_image:
             fields["image_path"] = None
-            self._delete_image_file(current.image_path)
         elif image_source is not None:
             fields["image_path"] = self._store_image(image_source)
+        try:
+            updated = self._products.update_fields(product_id, fields)
+        except BaseException:
+            # a staged image file whose row never landed is an orphan — remove
+            # it so a failed edit leaves neither a broken row nor junk files
+            staged = fields.get("image_path")
+            if staged:
+                try:
+                    (self._images_dir / staged).unlink()
+                except OSError:
+                    pass
+            raise
+        # The database row is committed first; only afterwards is the old
+        # image file removed. A failed update must never leave the row
+        # pointing at a file that no longer exists (previous image lost).
+        if remove_image:
             self._delete_image_file(current.image_path)
-        return self._products.update_fields(product_id, fields)
+        elif image_source is not None and current.image_path != updated.image_path:
+            self._delete_image_file(current.image_path)
+        return updated
 
     def delete_product(self, product_id: int) -> None:
         """Soft delete: the row (and thus old order snapshots) stay intact."""
@@ -119,26 +137,36 @@ class ProductService:
         try:
             image = Image.open(source)
             image.load()
+        except DecompressionBombError as exc:
+            raise ValidationError("تصویر بسیار بزرگ است؛ یک تصویر کوچک‌تر انتخاب کنید.") from exc
         except (UnidentifiedImageError, OSError) as exc:
             raise ValidationError("فایل انتخاب‌شده یک تصویر معتبر نیست.") from exc
 
         dest_name = f"{uuid.uuid4().hex}{source.suffix.lower()}"
         dest = self._images_dir / dest_name
-        if max(image.size) > _MAX_IMAGE_DIMENSION:
-            # Downscaled copies are re-encoded as JPEG: the stored extension
-            # must match the real content format, so force a .jpg name.
-            dest_name = f"{uuid.uuid4().hex}.jpg"
-            dest = self._images_dir / dest_name
-            scale = Image.new("RGB", image.size, (255, 255, 255))
-            if image.mode in ("RGBA", "LA", "P"):
-                rgba = image.convert("RGBA")
-                scale.paste(rgba, mask=rgba.split()[-1])  # white background, no black halo
+        try:
+            if max(image.size) > _MAX_IMAGE_DIMENSION:
+                # Downscaled copies are re-encoded as JPEG: the stored extension
+                # must match the real content format, so force a .jpg name.
+                dest_name = f"{uuid.uuid4().hex}.jpg"
+                dest = self._images_dir / dest_name
+                scale = Image.new("RGB", image.size, (255, 255, 255))
+                if image.mode in ("RGBA", "LA", "P"):
+                    rgba = image.convert("RGBA")
+                    scale.paste(rgba, mask=rgba.split()[-1])  # white background, no black halo
+                else:
+                    scale.paste(image.convert("RGB"))
+                scale.thumbnail((_MAX_IMAGE_DIMENSION, _MAX_IMAGE_DIMENSION), Image.LANCZOS)
+                scale.save(dest, format="JPEG", quality=88)
             else:
-                scale.paste(image.convert("RGB"))
-            scale.thumbnail((_MAX_IMAGE_DIMENSION, _MAX_IMAGE_DIMENSION), Image.LANCZOS)
-            scale.save(dest, format="JPEG", quality=88)
-        else:
-            shutil.copyfile(source, dest)
+                shutil.copyfile(source, dest)
+        except OSError as exc:
+            # On Windows the picked file is often still held open (photo
+            # viewer, Explorer thumbnails, OneDrive) — that must surface as
+            # a readable message, not a silent dead save button.
+            raise ValidationError(
+                "ذخیره تصویر ممکن نشد؛ فایل احتمالاً در برنامه دیگری باز است یا اجازهٔ دسترسی ندارد."
+            ) from exc
         return dest_name
 
     def _delete_image_file(self, rel_name: str | None) -> None:
